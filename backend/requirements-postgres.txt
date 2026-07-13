@@ -1,0 +1,5 @@
+# Only needed when DATABASE_URL points at Postgres (production/Neon), not for
+# local dev, which defaults to SQLite. Installed on top of requirements.txt:
+#   pip install -r requirements.txt -r requirements-postgres.txt
+-r requirements.txt
+psycopg[binary]>=3.2.3
