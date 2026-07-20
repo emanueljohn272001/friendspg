@@ -1,6 +1,15 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Home, Loader2 } from "lucide-react";
+import { useNavigate, Link } from "react-router-dom";
+import {
+  Home,
+  Loader2,
+  Phone,
+  Lock,
+  ArrowRight,
+  Building2,
+  Users,
+  BadgeIndianRupee,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { inputCls } from "../components/ui";
 
@@ -21,54 +30,222 @@ export default function Login() {
       if (sess.mustChangePassword) navigate("/change-password");
       else navigate(sess.role === "admin" ? "/admin" : "/tenant");
     } catch (err) {
-      setError(err.response?.data?.detail || "Login failed. Check your phone number and password.");
+      console.log("LOGIN ERROR", err.response?.data);
+
+    const detail = err.response?.data?.detail;
+
+    if (Array.isArray(detail)) {
+        setError(detail.map((e) => e.msg).join(", "));
+    } else if (typeof detail === "string") {
+        setError(detail);
+    } else {
+        setError("Invalid phone number or password.");
+    }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 flex items-center justify-center p-6">
-      <div className="max-w-sm w-full">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 mb-5">
-            <Home className="w-7 h-7 text-indigo-300" />
+  <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-900 to-blue-700 flex items-center justify-center p-6">
+
+    <div className="max-w-6xl w-full grid lg:grid-cols-2 rounded-3xl overflow-hidden shadow-2xl">
+
+      {/* LEFT PANEL */}
+
+      <div className="hidden lg:flex flex-col justify-between p-12 bg-white/10 backdrop-blur-xl text-white">
+
+        <div>
+
+          <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center mb-8">
+            <Home className="w-8 h-8" />
           </div>
-          <h1 className="text-2xl font-semibold text-white tracking-tight">Friends Luxury PG</h1>
-          <p className="text-slate-400 text-sm mt-1">Accommodation for Men's · KPHB, Hyderabad</p>
+
+          <h1 className="text-5xl font-bold leading-tight">
+            Friends
+            <br />
+            Luxury PG
+          </h1>
+
+          <p className="mt-6 text-blue-100 text-lg">
+            Smart Hostel Management Platform
+          </p>
+
+          <div className="space-y-4 mt-12">
+
+            <div className="flex items-center gap-3">
+              ✓ Digital Tenant Records
+            </div>
+
+            <div className="flex items-center gap-3">
+              ✓ Online Registration
+            </div>
+
+            <div className="flex items-center gap-3">
+              ✓ Fee Management
+            </div>
+
+            <div className="flex items-center gap-3">
+              ✓ Building & Room Tracking
+            </div>
+
+          </div>
+
         </div>
 
-        <form onSubmit={submit} className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4">
+        <div className="grid grid-cols-3 gap-6">
+
           <div>
-            <label className="text-xs text-slate-400 font-medium">Phone number</label>
-            <input
-              className={`${inputCls} mt-1 bg-white/90`}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              autoFocus
-            />
+            <div className="text-3xl font-bold">245+</div>
+            <div className="text-blue-200 text-sm">
+              Tenants
+            </div>
           </div>
+
           <div>
-            <label className="text-xs text-slate-400 font-medium">Password</label>
-            <input
-              type="password"
-              className={`${inputCls} mt-1 bg-white/90`}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div className="text-3xl font-bold">6</div>
+            <div className="text-blue-200 text-sm">
+              Buildings
+            </div>
           </div>
-          {error && <p className="text-sm text-rose-400">{error}</p>}
+
+          <div>
+            <div className="text-3xl font-bold">97%</div>
+            <div className="text-blue-200 text-sm">
+              Occupancy
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+      {/* RIGHT PANEL */}
+
+      <div className="bg-white p-10 lg:p-14">
+
+        <div className="text-center mb-8">
+
+          <div className="inline-flex w-16 h-16 rounded-2xl bg-blue-100 items-center justify-center mb-5">
+
+            <Home className="w-8 h-8 text-blue-700" />
+
+          </div>
+
+          <h2 className="text-3xl font-bold text-slate-900">
+            Welcome Back 👋
+          </h2>
+
+          <p className="text-slate-500 mt-2">
+            Login to manage your hostel
+          </p>
+
+        </div>
+
+        <form onSubmit={submit} className="space-y-5">
+
+          <div>
+
+            <label className="text-sm font-medium text-slate-700">
+              Phone Number
+            </label>
+
+            <div className="relative mt-2">
+
+              <Phone className="absolute left-4 top-4 w-5 h-5 text-slate-400" />
+
+              <input
+                className={`${inputCls} h-12 pl-12 rounded-xl`}
+                value={phone}
+                onChange={(e)=>setPhone(e.target.value)}
+                autoFocus
+              />
+
+            </div>
+
+          </div>
+
+          <div>
+
+            <label className="text-sm font-medium text-slate-700">
+              Password
+            </label>
+
+            <div className="relative mt-2">
+
+              <Lock className="absolute left-4 top-4 w-5 h-5 text-slate-400" />
+
+              <input
+                type="password"
+                className={`${inputCls} h-12 pl-12 rounded-xl`}
+                value={password}
+                onChange={(e)=>setPassword(e.target.value)}
+              />
+
+            </div>
+
+          </div>
+
+          {error && (
+
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-600 text-sm">
+              {error && (
+  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-600 text-sm">
+    {typeof error === "string"
+      ? error
+      : Array.isArray(error)
+      ? error.map((e) => e.msg).join(", ")
+      : error?.msg || JSON.stringify(error)}
+  </div>
+)}{error}
+            </div>
+
+          )}
+
           <button
             disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg py-2.5 text-sm font-medium flex items-center justify-center gap-1.5"
+            className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-700 hover:shadow-xl hover:scale-[1.02] transition-all duration-300 text-white font-semibold flex items-center justify-center gap-2"
           >
-            {loading && <Loader2 className="w-4 h-4 animate-spin" />} Log in
+
+            {loading ? (
+              <Loader2 className="animate-spin w-5 h-5" />
+            ) : (
+              <>
+                Login
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+
           </button>
+
         </form>
-        <p className="text-slate-600 text-xs mt-6 text-center">
-          Tenants: use the phone number registered with the hostel. Ask the office if you've forgotten your password.
-        </p>
+
+        <div className="mt-8 text-center">
+
+          <p className="text-slate-500 text-sm">
+
+            New Tenant?
+
+            <Link
+              to="/signup"
+              className="ml-2 text-blue-600 font-semibold hover:text-blue-700"
+            >
+              Create Account
+            </Link>
+
+          </p>
+
+          <p className="text-xs text-slate-400 mt-4">
+            Forgotten your password?
+            Contact the hostel office.
+          </p>
+
+        </div>
+
       </div>
+
     </div>
-  );
+
+  </div>
+);
 }

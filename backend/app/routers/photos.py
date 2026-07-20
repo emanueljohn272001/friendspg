@@ -8,7 +8,7 @@ from .. import models
 from ..database import get_db
 from ..deps import get_current_user, require_admin
 from ..config import settings
-from .tenants import get_tenant_or_404, assert_self_or_admin
+from .tenants import get_tenant_or_404, assert_self_or_admin, assert_not_locked_for_tenant
 
 router = APIRouter(prefix="/tenants", tags=["aadhar-photo"])
 
@@ -20,9 +20,11 @@ def upload_aadhar_photo(
     tenant_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _admin: models.User = Depends(require_admin),  # only admin/office collects & uploads ID docs
+    user: models.User = Depends(get_current_user),  # tenant uploads their own, or admin on their behalf
 ):
     t = get_tenant_or_404(db, tenant_id)
+    assert_self_or_admin(t, user)
+    assert_not_locked_for_tenant(t, user)
 
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(status_code=400, detail="Please upload a JPG, PNG, or WEBP image")

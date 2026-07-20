@@ -4,7 +4,7 @@ import {
   Phone, MapPin, GraduationCap, Building2, ShieldCheck, LogOut,
   AlertTriangle, CheckCircle2, ChevronRight, Bed, CalendarClock,
   Trash2, Pencil, Image as ImageIcon, DoorOpen, DoorClosed, Layers,
-  RotateCcw, X, Download, Loader2,
+  RotateCcw, X, Download, Loader2, Link as LinkIcon,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { Badge, Field, StatCard, InfoRow, inputCls, fmtMoney, fmtDate } from "../components/ui";
@@ -13,6 +13,7 @@ import TenantForm from "../components/TenantForm";
 import {
   listTenants, searchTenants, deleteTenant as apiDeleteTenant, markPaid as apiMarkPaid,
   confirmVacate as apiConfirmVacate, reactivateTenant as apiReactivateTenant, exportTenantsExcel,
+  verifyProfile as apiVerifyProfile, unlockProfile as apiUnlockProfile,
   listBuildings, createBuilding, deleteBuilding, createRoom, updateRoom, deleteRoom,
 } from "../api/client";
 
@@ -51,7 +52,8 @@ export default function AdminDashboard() {
     const unpaid = tenants.filter((t) => t.fee_status && t.fee_status.status !== "paid").length;
     const overdue = tenants.filter((t) => t.fee_status?.status === "overdue").length;
     const noticePeriod = tenants.filter((t) => t.vacate_notice_date && !t.vacated_date).length;
-    return { total, unpaid, overdue, noticePeriod };
+    const pendingVerification = tenants.filter((t) => !t.verified).length;
+    return { total, unpaid, overdue, noticePeriod, pendingVerification };
   }, [tenants]);
 
   const onDelete = async (id) => {
@@ -62,6 +64,8 @@ export default function AdminDashboard() {
   const onMarkPaid = async (id, amount) => { await apiMarkPaid(id, amount); refresh(); };
   const onVacate = async (id, vacatedDate) => { await apiConfirmVacate(id, vacatedDate); setSelectedId(null); refresh(); };
   const onReactivate = async (id) => { await apiReactivateTenant(id); refresh(); };
+  const onVerify = async (id) => { await apiVerifyProfile(id); refresh(); };
+  const onUnlock = async (id) => { await apiUnlockProfile(id); refresh(); };
 
   const tabs = [
     { id: "overview", label: "Overview", icon: Home },
@@ -104,6 +108,8 @@ export default function AdminDashboard() {
                 onDelete={onDelete}
                 onVacate={onVacate}
                 onReactivate={onReactivate}
+                onVerify={onVerify}
+                onUnlock={onUnlock}
                 selectedId={selectedId}
                 setSelectedId={setSelectedId}
               />
@@ -181,23 +187,61 @@ function TopBar({ name, onLogout }) {
 }
 
 // ---------- Overview ----------
+function CopySignupLinkButton() {
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}/signup`;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      prompt("Copy this link:", url);
+    }
+  };
+
+  return (
+    <button
+      onClick={copy}
+      className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 shrink-0"
+    >
+      <LinkIcon className="w-3.5 h-3.5" /> {copied ? "Link copied!" : "Copy tenant signup link"}
+    </button>
+  );
+}
+
 function Overview({ allCount, stats, tenants }) {
   const unpaidList = tenants
     .filter((t) => t.fee_status && t.fee_status.status !== "paid")
     .sort((a, b) => (b.fee_status.fine || 0) - (a.fee_status.fine || 0));
+  const needsFinancials = tenants.filter((t) => Number(t.deposit_amount) === 0 && Number(t.fee_per_month) === 0);
 
   return (
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <p className="text-sm text-slate-500">Need the tenant list right now — for police verification, a phone that's down, or anything urgent? Grab it as a spreadsheet.</p>
-        <ExportButton />
+        <div className="flex gap-2 flex-wrap justify-end">
+          <CopySignupLinkButton />
+          <ExportButton />
+        </div>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
         <StatCard icon={Users} label="Active tenants" value={allCount} tone="indigo" />
         <StatCard icon={FileWarning} label="Fee not paid today" value={stats.unpaid} tone="rose" />
         <StatCard icon={AlertTriangle} label="Overdue with fine" value={stats.overdue} tone="amber" />
+        <StatCard icon={ShieldCheck} label="Pending verification" value={stats.pendingVerification} tone="amber" />
         <StatCard icon={CalendarClock} label="In notice period" value={stats.noticePeriod} tone="emerald" />
       </div>
+      {needsFinancials.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4">
+          <h3 className="font-medium text-sm mb-2 text-amber-800">Self-signups still need a fee & deposit set</h3>
+          <p className="text-xs text-amber-700 mb-2">These tenants signed up themselves — the office still needs to set their actual deposit and monthly fee (Tenants → select → Edit).</p>
+          <div className="flex flex-wrap gap-1.5">
+            {needsFinancials.map((t) => <Badge key={t.id} tone="amber">{t.name} · Room {t.room_number}</Badge>)}
+          </div>
+        </div>
+      )}
       <div className="bg-white border border-slate-200 rounded-xl p-4">
         <h3 className="font-medium text-sm mb-1 flex items-center gap-1.5"><FileWarning className="w-4 h-4 text-rose-500" /> Fee not paid — today's list</h3>
         <p className="text-xs text-slate-400 mb-3">Everyone who hasn't paid this month yet, checked fresh every time you open this page.</p>
@@ -225,7 +269,7 @@ function Overview({ allCount, stats, tenants }) {
 }
 
 // ---------- Tenants (active list + archive search) ----------
-function TenantsTab({ tenants, search, setSearch, onAdd, onEdit, onDelete, onVacate, onReactivate, selectedId, setSelectedId }) {
+function TenantsTab({ tenants, search, setSearch, onAdd, onEdit, onDelete, onVacate, onReactivate, onVerify, onUnlock, selectedId, setSelectedId }) {
   const [archiveMode, setArchiveMode] = useState(false);
   const [archiveQuery, setArchiveQuery] = useState("");
   const [archiveResults, setArchiveResults] = useState(null);
@@ -316,7 +360,7 @@ function TenantsTab({ tenants, search, setSearch, onAdd, onEdit, onDelete, onVac
       </div>
       <div className="lg:col-span-3">
         {selected ? (
-          <TenantDetail tenant={selected} onEdit={onEdit} onDelete={onDelete} onVacate={onVacate} onReactivate={onReactivate} />
+          <TenantDetail tenant={selected} onEdit={onEdit} onDelete={onDelete} onVacate={onVacate} onReactivate={onReactivate} onVerify={onVerify} onUnlock={onUnlock} />
         ) : (
           <div className="h-full min-h-[300px] flex items-center justify-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl">
             Select a tenant to view details
@@ -349,7 +393,7 @@ function VacateDialog({ tenant, onConfirm, onCancel }) {
   );
 }
 
-function TenantDetail({ tenant: t, onEdit, onDelete, onVacate, onReactivate }) {
+function TenantDetail({ tenant: t, onEdit, onDelete, onVacate, onReactivate, onVerify, onUnlock }) {
   const [vacating, setVacating] = useState(false);
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-5">
@@ -368,11 +412,33 @@ function TenantDetail({ tenant: t, onEdit, onDelete, onVacate, onReactivate }) {
 
       <div className="flex flex-wrap gap-1.5 my-3">
         {!t.is_active && <Badge tone="slate">Vacated on {fmtDate(t.vacated_date)} — archived record</Badge>}
-        {t.is_active && (t.rules_agreed ? <Badge tone="green">Rules agreed</Badge> : <Badge tone="red">Rules not signed</Badge>)}
+        {t.is_active && !t.profile_submitted && <Badge tone="amber">Profile not yet filled by tenant</Badge>}
+        {t.is_active && t.profile_submitted && !t.verified && <Badge tone="blue">Pending verification</Badge>}
+        {t.is_active && t.verified && <Badge tone="green">Verified & locked</Badge>}
         {t.is_active && (t.aadhar_on_file ? <Badge tone="green">Physical copy on file</Badge> : <Badge tone="amber">No physical copy noted</Badge>)}
         {t.is_active && t.fee_status?.status === "overdue" && <Badge tone="red">Overdue · fine {fmtMoney(t.fee_status.fine)}</Badge>}
         {t.is_active && t.fee_status?.status === "paid" && <Badge tone="green">This month paid</Badge>}
       </div>
+
+      {t.is_active && t.profile_submitted && (
+        <div className="mb-3">
+          {t.verified ? (
+            <button
+              onClick={() => onUnlock(t.id)}
+              className="text-xs font-medium text-slate-500 border border-slate-200 hover:bg-slate-50 rounded-lg px-3 py-1.5"
+            >
+              Unlock for editing
+            </button>
+          ) : (
+            <button
+              onClick={() => { if (confirm(`Confirm ${t.name}'s details match their physical Aadhar card? This locks it from further tenant edits.`)) onVerify(t.id); }}
+              className="text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg px-3 py-1.5"
+            >
+              Verify against Aadhar card & lock
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid sm:grid-cols-2 gap-x-4 divide-y sm:divide-y-0 divide-slate-100 border-t border-slate-100 pt-1">
         <InfoRow icon={Phone} label="Phone" value={t.phone} />

@@ -1,7 +1,7 @@
 import calendar
 from datetime import date, timedelta
 
-GRACE_DAYS = 20
+GRACE_DAYS = 4
 FINE_PER_DAY = 100
 
 

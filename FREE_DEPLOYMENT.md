@@ -124,3 +124,6 @@ Neon's free tier doesn't guarantee against you accidentally deleting data. Once 
 pg_dump "<your Neon connection string>" | gzip > friends-pg-backup-$(date +%F).sql.gz
 ```
 Keep a few of these somewhere safe (your own Google Drive is fine). It costs nothing and it's the difference between "annoying" and "lost a hostel's tenant records" if something goes wrong.
+
+npm install framer-motion recharts react-hot-toast
+npm install framer-motion react-icons

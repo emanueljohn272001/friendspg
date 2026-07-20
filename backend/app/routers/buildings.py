@@ -44,6 +44,18 @@ def list_buildings(db: Session = Depends(get_db), _admin: models.User = Depends(
     return [_building_out(b, db) for b in buildings]
 
 
+@router.get("/public", response_model=list[schemas.BuildingOut])
+def list_buildings_public(db: Session = Depends(get_db)):
+    """
+    Unauthenticated — powers the public signup page so a prospective tenant
+    can see which buildings/rooms actually have space before picking one.
+    Only ever exposes building names, room numbers, and bed counts — nothing
+    about existing tenants.
+    """
+    buildings = db.query(models.Building).options(joinedload(models.Building.rooms)).order_by(models.Building.name).all()
+    return [_building_out(b, db) for b in buildings]
+
+
 @router.post("", response_model=schemas.BuildingOut)
 def create_building(
     body: schemas.BuildingCreate, db: Session = Depends(get_db), _admin: models.User = Depends(require_admin)

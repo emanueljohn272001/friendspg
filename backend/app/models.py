@@ -59,21 +59,21 @@ class TenantProfile(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False)
 
-    aadhar_number = Column(String(20), nullable=False, index=True)
+    aadhar_number = Column(String(20), nullable=True, index=True)
     room_id = Column(Integer, ForeignKey("rooms.id"), nullable=False, index=True)
 
     joining_date = Column(Date, nullable=False)
     vacated_date = Column(Date, nullable=True, index=True)  # set only when the tenant actually leaves
 
-    father_name = Column(String, nullable=False)
-    father_phone = Column(String(15), nullable=False)
-    permanent_address = Column(String, nullable=False)
+    father_name = Column(String, nullable=True)
+    father_phone = Column(String(15), nullable=True)
+    permanent_address = Column(String, nullable=True)
 
-    qualification = Column(String, nullable=False, default="studying")  # studying | employed | unemployed
-    college_office_address = Column(String, nullable=False)
+    qualification = Column(String, nullable=True, default="studying")  # studying | employed | unemployed
+    college_office_address = Column(String, nullable=True)
 
-    guardian_address = Column(String, nullable=False)
-    guardian_phone = Column(String(15), nullable=False)
+    guardian_address = Column(String, nullable=True)
+    guardian_phone = Column(String(15), nullable=True)
 
     deposit_amount = Column(Numeric(10, 2), nullable=False, default=0)
     refund_amount = Column(Numeric(10, 2), default=0)
@@ -81,6 +81,15 @@ class TenantProfile(Base):
 
     rules_agreed = Column(Boolean, nullable=False, default=False)
     aadhar_on_file = Column(Boolean, default=False)  # physical/scanned copy held by office
+
+    # Self-registration workflow: admin creates the record with just the
+    # business-critical fields (room, dates, money); the tenant fills in the
+    # rest themselves from their own restricted login. profile_submitted
+    # flips true once they've completed it; verified flips true once admin
+    # has checked it against the physical Aadhar card and locked it from
+    # further tenant edits.
+    profile_submitted = Column(Boolean, nullable=False, default=False)
+    verified = Column(Boolean, nullable=False, default=False)
 
     # Photo stored directly in Postgres (not the filesystem) so it survives
     # free-tier hosts that wipe local disk between restarts.

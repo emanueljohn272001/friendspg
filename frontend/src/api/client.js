@@ -35,8 +35,14 @@ export async function login(phone, password) {
   return res.data;
 }
 
+export async function signup(name, phone, password, room_id) {
+  const res = await axios.post(`${API_BASE}/auth/signup`, { name, phone, password, room_id });
+  return res.data;
+}
+
 export const changePassword = (new_password) => client.post("/auth/change-password", { new_password });
 export const getMe = () => client.get("/auth/me").then((r) => r.data);
+export const listBuildingsPublic = () => axios.get(`${API_BASE}/buildings/public`).then((r) => r.data);
 
 // ---------- tenants ----------
 export const listTenants = (includeVacated = false) =>
@@ -52,6 +58,9 @@ export const setVacateNotice = (id, params) =>
 export const confirmVacate = (id, vacated_date) =>
   client.post(`/tenants/${id}/vacate`, { vacated_date: vacated_date || null }).then((r) => r.data);
 export const reactivateTenant = (id) => client.post(`/tenants/${id}/reactivate`).then((r) => r.data);
+export const completeProfile = (id, data) => client.put(`/tenants/${id}/complete-profile`, data).then((r) => r.data);
+export const verifyProfile = (id) => client.post(`/tenants/${id}/verify`).then((r) => r.data);
+export const unlockProfile = (id) => client.post(`/tenants/${id}/unlock`).then((r) => r.data);
 
 export async function exportTenantsExcel(includeVacated = false) {
   const res = await client.get("/tenants/export", {

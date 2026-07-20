@@ -1,51 +1,6 @@
-# Python
 __pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-*.egg-info/
-
-# Virtual Environment
-venv/
-.venv/
-env/
-
-# Environment Variables
+*.pyc
 .env
-.env.*
-
-# Database
 *.db
-*.db-shm
-*.db-wal
-
-# Uploads
-uploads/
-!uploads/.gitkeep
+uploads/aadhar/*
 !uploads/aadhar/.gitkeep
-
-# Logs
-*.log
-
-# VS Code
-.vscode/
-
-# OS Files
-.DS_Store
-Thumbs.db
-
-# Python cache
-.pytest_cache/
-.mypy_cache/
-
-# Frontend
-frontend/node_modules/
-frontend/dist/
-
-# Build files
-build/
-dist/
-
-# Coverage
-.coverage
-htmlcov/

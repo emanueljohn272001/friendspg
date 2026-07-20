@@ -1,7 +1,19 @@
 import { createContext, useContext, useState } from "react";
-import { login as apiLogin } from "../api/client";
+import { login as apiLogin, signup as apiSignup } from "../api/client";
 
 const AuthContext = createContext(null);
+
+function storeSession(data) {
+  localStorage.setItem("pg_token", data.access_token);
+  const sess = {
+    name: data.name,
+    role: data.role,
+    mustChangePassword: data.must_change_password,
+    tenantId: data.tenant_id,
+  };
+  localStorage.setItem("pg_user", JSON.stringify(sess));
+  return sess;
+}
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(() => {
@@ -11,14 +23,14 @@ export function AuthProvider({ children }) {
 
   const login = async (phone, password) => {
     const data = await apiLogin(phone, password);
-    localStorage.setItem("pg_token", data.access_token);
-    const sess = {
-      name: data.name,
-      role: data.role,
-      mustChangePassword: data.must_change_password,
-      tenantId: data.tenant_id,
-    };
-    localStorage.setItem("pg_user", JSON.stringify(sess));
+    const sess = storeSession(data);
+    setSession(sess);
+    return sess;
+  };
+
+  const signup = async (name, phone, password, roomId) => {
+    const data = await apiSignup(name, phone, password, roomId);
+    const sess = storeSession(data);
     setSession(sess);
     return sess;
   };
@@ -36,7 +48,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ session, login, logout, clearMustChange }}>
+    <AuthContext.Provider value={{ session, login, signup, logout, clearMustChange }}>
       {children}
     </AuthContext.Provider>
   );

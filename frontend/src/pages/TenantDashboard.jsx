@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Home, LogOut, IndianRupee, CalendarClock, DoorOpen, Loader2 } from "lucide-react";
+import { Home, LogOut, IndianRupee, CalendarClock, DoorOpen, Loader2, ShieldCheck, Lock, Pencil, AlertTriangle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { getTenant, setVacateNotice, confirmVacate } from "../api/client";
 import { Badge, Field, inputCls, fmtMoney, fmtDate } from "../components/ui";
 import AadharPhotoViewer from "../components/AadharPhotoViewer";
+import CompleteProfileForm from "../components/CompleteProfileForm";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -11,6 +12,7 @@ export default function TenantDashboard() {
   const { session, logout } = useAuth();
   const [t, setT] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [editingProfile, setEditingProfile] = useState(false);
 
   const refresh = () => {
     if (session?.tenantId) {
@@ -25,6 +27,12 @@ export default function TenantDashboard() {
   }
   if (!t) {
     return <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">No profile found for this account.</div>;
+  }
+
+  // Mandatory gate: nothing else is shown until the tenant fills in their
+  // own details — this is the "self-registration on arrival" flow.
+  if (!t.profile_submitted) {
+    return <CompleteProfileForm tenant={t} onSaved={() => { setEditingProfile(false); refresh(); }} />;
   }
 
   const due = t.fee_status;
@@ -53,17 +61,67 @@ export default function TenantDashboard() {
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 mb-4">
-          <h2 className="font-semibold text-lg">{t.name}</h2>
-          <p className="text-sm text-slate-400">{t.building_name} · Room {t.room_number} · Joined {fmtDate(t.joining_date)}</p>
-          <div className="flex flex-wrap gap-1.5 mt-3">
-            {t.rules_agreed ? <Badge tone="green">Rules agreed</Badge> : <Badge tone="amber">Please sign rules with admin</Badge>}
-            {t.has_aadhar_photo ? <Badge tone="green">Aadhar photo on file</Badge> : <Badge tone="amber">Aadhar photo pending</Badge>}
+        {editingProfile ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-5 mb-4">
+            <CompleteProfileForm tenant={t} editing onSaved={() => { setEditingProfile(false); refresh(); }} />
+            <button onClick={() => setEditingProfile(false)} className="mt-2 text-xs text-slate-400 hover:text-slate-600">Cancel</button>
           </div>
-          <div className="mt-3">
-            <AadharPhotoViewer tenantId={t.id} hasPhoto={t.has_aadhar_photo} compact />
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl p-5 mb-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="font-semibold text-lg">{t.name}</h2>
+                <p className="text-sm text-slate-400">{t.building_name} · Room {t.room_number} · Joined {fmtDate(t.joining_date)}</p>
+              </div>
+              {t.verified ? (
+                <Badge tone="green"><span className="flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> Verified</span></Badge>
+              ) : (
+                <Badge tone="amber">Pending verification</Badge>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              {t.rules_agreed ? <Badge tone="green">Rules agreed</Badge> : <Badge tone="amber">Rules not yet agreed</Badge>}
+              {t.has_aadhar_photo ? <Badge tone="green">Aadhar photo on file</Badge> : <Badge tone="amber">Aadhar photo pending</Badge>}
+            </div>
+            <div className="mt-3">
+              <AadharPhotoViewer tenantId={t.id} hasPhoto={t.has_aadhar_photo} compact />
+            </div>
+            {t.verified ? (
+              <p className="text-xs text-slate-400 mt-3 flex items-center gap-1.5">
+                <Lock className="w-3 h-3" /> Your details are verified and locked. Contact the office to change anything here.
+              </p>
+            ) : (
+              <button
+                onClick={() => setEditingProfile(true)}
+                className="mt-3 flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+              >
+                <Pencil className="w-3.5 h-3.5" /> Edit my details
+              </button>
+            )}
           </div>
-        </div>
+        )}
+
+        {t.is_active && due && due.status !== "paid" && (
+          <div
+            className={`rounded-xl p-4 mb-4 text-sm border ${
+              due.status === "overdue"
+                ? "bg-rose-50 border-rose-300 text-rose-800"
+                : due.status === "grace"
+                ? "bg-amber-50 border-amber-300 text-amber-800"
+                : "bg-sky-50 border-sky-300 text-sky-800"
+            }`}
+          >
+            <div className="font-medium flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4" />
+              {due.status === "overdue"
+                ? `Fee overdue — late fine of ${fmtMoney(due.fine)} and counting`
+                : due.status === "grace"
+                ? "Fee due — you're in the grace period before a late fine starts"
+                : `Fee due ${fmtDate(due.due_date)}`}
+            </div>
+            <p className="text-xs mt-1 opacity-90">Pay at the office to clear this — it updates here as soon as they mark it received.</p>
+          </div>
+        )}
 
         {t.is_active && (
           <div className="bg-white border border-slate-200 rounded-xl p-5 mb-4">

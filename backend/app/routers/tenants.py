@@ -45,6 +45,8 @@ def serialize(t: models.TenantProfile) -> schemas.TenantOut:
         rules_agreed=t.rules_agreed,
         aadhar_on_file=t.aadhar_on_file,
         has_aadhar_photo=bool(t.aadhar_photo_data),
+        profile_submitted=t.profile_submitted,
+        verified=t.verified,
         vacate_notice_date=t.vacate_notice_date,
         planned_vacate_date=t.planned_vacate_date,
         is_active=is_active,
@@ -71,6 +73,15 @@ def get_tenant_or_404(db: Session, tenant_id: int) -> models.TenantProfile:
 def assert_self_or_admin(tenant: models.TenantProfile, user: models.User):
     if user.role != models.Role.admin and user.id != tenant.user_id:
         raise HTTPException(status_code=403, detail="Not authorized")
+
+
+def assert_not_locked_for_tenant(tenant: models.TenantProfile, user: models.User):
+    """A verified profile can only be changed by an admin, never by the tenant themself."""
+    if tenant.verified and user.role != models.Role.admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Your profile has been verified and locked by the hostel office. Contact them to make changes.",
+        )
 
 
 def check_room_capacity(db: Session, room_id: int, exclude_tenant_id: int | None = None):
@@ -166,7 +177,7 @@ def export_tenants_excel(
     ws.title = "Tenants"
 
     headers = [
-        "Name", "Phone", "Aadhar No.", "Building", "Room", "Status",
+        "Name", "Phone", "Aadhar No.", "Building", "Room", "Status", "Profile Status",
         "Joining Date", "Vacated Date", "Father's Name", "Father's Phone",
         "Permanent Address", "Qualification", "College/Office Address",
         "Guardian Address", "Guardian Phone", "Deposit (₹)", "Refund (₹)",
@@ -183,22 +194,24 @@ def export_tenants_excel(
 
     for t in tenants:
         is_active = t.vacated_date is None
+        profile_status = "Verified" if t.verified else ("Submitted — pending verification" if t.profile_submitted else "Incomplete — not yet filled by tenant")
         ws.append([
             t.user.name,
             t.user.phone,
-            t.aadhar_number,
+            t.aadhar_number or "",
             t.room.building.name,
             t.room.room_number,
             "Active" if is_active else "Vacated",
+            profile_status,
             t.joining_date.isoformat() if t.joining_date else "",
             t.vacated_date.isoformat() if t.vacated_date else "",
-            t.father_name,
-            t.father_phone,
-            t.permanent_address,
-            t.qualification,
-            t.college_office_address,
-            t.guardian_address,
-            t.guardian_phone,
+            t.father_name or "",
+            t.father_phone or "",
+            t.permanent_address or "",
+            t.qualification or "",
+            t.college_office_address or "",
+            t.guardian_address or "",
+            t.guardian_phone or "",
             float(t.deposit_amount or 0),
             float(t.refund_amount or 0),
             float(t.fee_per_month or 0),
@@ -208,7 +221,7 @@ def export_tenants_excel(
             t.planned_vacate_date.isoformat() if t.planned_vacate_date else "",
         ])
 
-    widths = [20, 14, 16, 14, 8, 9, 12, 12, 20, 14, 28, 12, 24, 28, 14, 12, 12, 14, 12, 16, 14, 16]
+    widths = [20, 14, 16, 14, 8, 9, 26, 12, 12, 20, 14, 28, 12, 24, 28, 14, 12, 12, 14, 12, 16, 14, 16]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
@@ -231,6 +244,12 @@ def create_tenant(
     db: Session = Depends(get_db),
     _admin: models.User = Depends(require_admin),
 ):
+    """
+    Admin 'quick add' — only the fields the owner actually controls (room,
+    dates, money). The tenant fills in their own Aadhar, family, and guardian
+    details from their own login via POST /tenants/{id}/complete-profile —
+    that way nobody hands out an admin login just to get a form filled in.
+    """
     if db.query(models.User).filter(models.User.phone == body.phone).first():
         raise HTTPException(status_code=400, detail="A user with this phone number already exists")
 
@@ -249,20 +268,10 @@ def create_tenant(
 
     profile = models.TenantProfile(
         user_id=user.id,
-        aadhar_number=body.aadhar_number,
         room_id=body.room_id,
         joining_date=body.joining_date,
-        father_name=body.father_name,
-        father_phone=body.father_phone,
-        permanent_address=body.permanent_address,
-        qualification=body.qualification,
-        college_office_address=body.college_office_address,
-        guardian_address=body.guardian_address,
-        guardian_phone=body.guardian_phone,
         deposit_amount=body.deposit_amount,
         fee_per_month=body.fee_per_month,
-        rules_agreed=body.rules_agreed,
-        aadhar_on_file=body.aadhar_on_file,
     )
     db.add(profile)
     db.commit()
@@ -309,6 +318,57 @@ def update_tenant(
     db.commit()
     db.refresh(t)
     return serialize(get_tenant_or_404(db, t.id))
+
+
+# ---------- self-registration: tenant fills their own details ----------
+@router.put("/{tenant_id}/complete-profile", response_model=schemas.TenantOut)
+def complete_profile(
+    tenant_id: int,
+    body: schemas.TenantSelfComplete,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """
+    The tenant (or admin, as a fallback) fills in the personal details —
+    Aadhar number, family, guardian, rules agreement. Deliberately cannot
+    touch room, dates, or money: those fields don't exist on this schema at
+    all. Blocked entirely once an admin has verified & locked the profile.
+    """
+    t = get_tenant_or_404(db, tenant_id)
+    assert_self_or_admin(t, user)
+    assert_not_locked_for_tenant(t, user)
+
+    for field, value in body.model_dump().items():
+        setattr(t, field, value)
+    t.profile_submitted = True
+
+    db.commit()
+    db.refresh(t)
+    return serialize(get_tenant_or_404(db, t.id))
+
+
+@router.post("/{tenant_id}/verify", response_model=schemas.TenantOut)
+def verify_profile(
+    tenant_id: int, db: Session = Depends(get_db), _admin: models.User = Depends(require_admin)
+):
+    """Admin confirms the tenant's self-filled details match their physical Aadhar card, and locks further tenant edits."""
+    t = get_tenant_or_404(db, tenant_id)
+    t.verified = True
+    db.commit()
+    db.refresh(t)
+    return serialize(t)
+
+
+@router.post("/{tenant_id}/unlock", response_model=schemas.TenantOut)
+def unlock_profile(
+    tenant_id: int, db: Session = Depends(get_db), _admin: models.User = Depends(require_admin)
+):
+    """Reopens a verified profile for tenant editing — e.g. a correction is needed."""
+    t = get_tenant_or_404(db, tenant_id)
+    t.verified = False
+    db.commit()
+    db.refresh(t)
+    return serialize(t)
 
 
 @router.delete("/{tenant_id}")
